@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>RemitSplit — Stellar invoice reconciliation</title>
+<style>body{font-family:system-ui;max-width:760px;margin:40px auto;padding:0 16px;background:#0b0e14;color:#e6e6e6}input{width:100%;padding:10px;margin:6px 0;background:#161b26;color:#fff;border:1px solid #333;border-radius:8px}button{padding:10px 18px;border-radius:8px;border:0;background:#7c5cff;color:#fff;cursor:pointer}pre{background:#161b26;padding:14px;border-radius:8px;overflow:auto}</style></head>
+<body><h1>RemitSplit</h1>
+<p>Split an invoice exactly (integer stroops), settle each share as a Stellar payment
+with memo <code>RS:&lt;invoiceId&gt;</code>, then verify from Horizon who has paid.
+This dashboard reads Stellar <b>testnet</b> live — no backend.</p>
+<label>Receiver account (G…)<input id="acct" placeholder="G..."></label>
+<label>Invoice ID<input id="inv" placeholder="INV..."></label>
+<button onclick="check()">Reconcile from Horizon</button>
+<pre id="out">Payments matching the invoice memo will appear here.</pre>
+<script>
+async function check(){
+  const acct=document.getElementById('acct').value.trim(), inv=document.getElementById('inv').value.trim();
+  const out=document.getElementById('out'); out.textContent='Loading…';
+  try{
+    const r=await fetch(`https://horizon-testnet.stellar.org/accounts/${acct}/payments?limit=100&order=desc`);
+    const j=await r.json(); const rows=[];
+    for(const p of j._embedded.records){
+      if(p.type!=='payment'||p.asset_type!=='native'||p.to!==acct) continue;
+      const tx=await (await fetch(p._links.transaction.href)).json();
+      if(tx.memo===`RS:${inv}`) rows.push(`${p.from} paid ${p.amount} XLM  tx ${p.transaction_hash}`);
+    }
+    out.textContent=rows.length?rows.join('\n'):'No payments with memo RS:'+inv+' found for this account.';
+  }catch(e){ out.textContent='Error: '+e.message; }
+}
+</script></body></html>
