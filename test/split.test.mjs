@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert";
-import { splitInvoice, reconcile, invoiceMemo, xlmToStroops, stroopsToXlm } from "../src/split.js";
+import { splitInvoice, splitWeightedInvoice, reconcile, invoiceMemo, xlmToStroops, stroopsToXlm } from "../src/split.js";
 
 test("shares sum exactly to total, remainder distributed by stroop", () => {
   const shares = splitInvoice("10", ["A", "B", "C"]);
@@ -73,4 +73,60 @@ test("memo length and charset guard", () => {
   assert.throws(() => invoiceMemo("x".repeat(26)));
   assert.throws(() => invoiceMemo(""));
   assert.throws(() => invoiceMemo("inv-€"));
+});
+
+test("weighted split: 2:1:1 of 10 XLM is exact", () => {
+  const shares = splitWeightedInvoice("10", [
+    { payer: "A", weight: 2 },
+    { payer: "B", weight: 1 },
+    { payer: "C", weight: 1 },
+  ]);
+  assert.deepEqual(shares.map((s) => s.xlm), ["5.0000000", "2.5000000", "2.5000000"]);
+  assert.equal(shares.reduce((a, s) => a + BigInt(s.stroops), 0n), 100_000_000n);
+});
+
+test("weighted split: largest remainder keeps the total exact to the stroop", () => {
+  // 100 stroops at 1:2:3 -> exact 16.66../33.33../50, so A takes the leftover stroop.
+  const shares = splitWeightedInvoice("0.0000100", [
+    { payer: "A", weight: 1 },
+    { payer: "B", weight: 2 },
+    { payer: "C", weight: 3 },
+  ]);
+  assert.deepEqual(shares.map((s) => s.stroops), ["17", "33", "50"]);
+  // Percentage-style weights on an awkward total still sum exactly.
+  const pct = splitWeightedInvoice("123.4567891", [
+    { payer: "A", weight: 50 },
+    { payer: "B", weight: 30 },
+    { payer: "C", weight: 20 },
+  ]);
+  assert.equal(pct.reduce((a, s) => a + BigInt(s.stroops), 0n), xlmToStroops("123.4567891"));
+  // Equal weights reproduce the equal split, including remainder order.
+  const equal = splitWeightedInvoice("10", [
+    { payer: "A", weight: 1 },
+    { payer: "B", weight: 1 },
+    { payer: "C", weight: 1 },
+  ]);
+  assert.deepEqual(equal.map((s) => s.stroops), splitInvoice("10", ["A", "B", "C"]).map((s) => s.stroops));
+});
+
+test("weighted split rejects bad weights and duplicates, reconciles like equal shares", () => {
+  assert.throws(() => splitWeightedInvoice("10", []), /at least one payer/);
+  assert.throws(() => splitWeightedInvoice("10", [{ payer: "A", weight: 0 }]), /positive integer/);
+  assert.throws(() => splitWeightedInvoice("10", [{ payer: "A", weight: -1 }]), /positive integer/);
+  assert.throws(() => splitWeightedInvoice("10", [{ payer: "A", weight: 1.5 }]), /positive integer/);
+  assert.throws(
+    () => splitWeightedInvoice("10", [{ payer: "A", weight: 1 }, { payer: "A", weight: 2 }]),
+    /duplicate payer/,
+  );
+  const shares = splitWeightedInvoice("10", [
+    { payer: "A", weight: 3 },
+    { payer: "B", weight: 1 },
+  ]);
+  const r = reconcile(
+    shares,
+    [{ type: "payment", asset_type: "native", from: "A", amount: "7.5000000", memo: "RS:INV3" }],
+    "INV3",
+  );
+  assert.deepEqual(r.map((x) => x.settled), [true, false]);
+  assert.equal(r[1].remainingXlm, "2.5000000");
 });
