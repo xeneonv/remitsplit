@@ -38,6 +38,51 @@ export function splitInvoice(totalXlm, payers) {
   });
 }
 
+// Weighted split: payers carry positive integer weights (e.g. 2:1:1 for a
+// double room plus two singles, or percentages as 50:30:20). Shares are
+// allocated with the largest-remainder method in exact BigInt arithmetic:
+// each payer first gets floor(total * weight / totalWeight) stroops, then the
+// leftover stroops go one each to the largest fractional remainders, ties
+// broken by payer order. Shares therefore always sum to the total exactly,
+// and no share is ever more than 1 stroop from its exact proportional value.
+export function splitWeightedInvoice(totalXlm, entries) {
+  if (!Array.isArray(entries) || entries.length === 0) throw new Error("need at least one payer");
+  const payers = entries.map((e) => e?.payer);
+  if (payers.some((p) => p === undefined || p === null || p === "")) throw new Error("every entry needs a payer");
+  if (new Set(payers).size !== payers.length) throw new Error("duplicate payer in split");
+  const weights = entries.map((e) => {
+    const w = e.weight;
+    if (typeof w === "bigint") {
+      if (w <= 0n) throw new Error("weight must be a positive integer");
+      return w;
+    }
+    if (!Number.isSafeInteger(w) || w <= 0) throw new Error("weight must be a positive integer");
+    return BigInt(w);
+  });
+  const total = xlmToStroops(totalXlm);
+  if (total <= 0n) throw new Error("total must be positive");
+  const totalWeight = weights.reduce((a, w) => a + w, 0n);
+  const rows = entries.map((e, i) => {
+    const exact = total * weights[i]; // numerator over totalWeight
+    return { payer: e.payer, weight: weights[i], stroops: exact / totalWeight, remainder: exact % totalWeight, order: i };
+  });
+  let leftover = total - rows.reduce((a, r) => a + r.stroops, 0n);
+  const byRemainder = [...rows].sort((a, b) =>
+    a.remainder === b.remainder ? a.order - b.order : a.remainder > b.remainder ? -1 : 1,
+  );
+  for (const row of byRemainder) {
+    if (leftover <= 0n) break;
+    row.stroops += 1n;
+    leftover -= 1n;
+  }
+  return rows.map((r) => ({
+    payer: r.payer,
+    weight: r.weight.toString(),
+    stroops: r.stroops.toString(),
+    xlm: stroopsToXlm(r.stroops),
+  }));
+}
+
 export function invoiceMemo(invoiceId) {
   const id = String(invoiceId ?? "").trim();
   if (!id) throw new Error("invoice id must not be empty");
