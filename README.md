@@ -4,7 +4,7 @@ Built for **Stellar Hacks: Full Orbit** (DoraHacks, deadline 29 Dec 2026 20:00 U
 
 **For judges, 60-second check:** open `index.html`, press the button — it is
 prefilled with the real testnet invoice below and reconciles it live from
-Horizon. Or run `npm install && npm test` (7 tests), then `npm run demo`
+Horizon. Or run `npm install && npm test` (10 tests), then `npm run demo`
 for a fresh end-to-end testnet settlement with free Friendbot XLM.
 
 ## The problem
@@ -20,6 +20,11 @@ screenshot anyone can fake.
    (1 XLM = 10,000,000 stroops), remainder distributed 1 stroop at a time.
    Amounts are parsed from their decimal string form with `BigInt` — no
    `Number` arithmetic anywhere — so shares always sum to the total exactly.
+   Equal splits (`splitInvoice`) and weighted splits
+   (`splitWeightedInvoice`, e.g. weights 2:1:1 or percentages 50:30:20)
+   share the same core; weighted shares use the largest-remainder method,
+   so no share is ever more than 1 stroop from its exact proportional
+   value and the total is preserved to the stroop.
 2. **On-chain settlement** — each payer sends their share as a native Stellar
    payment with memo `RS:<invoiceId>` to the receiver.
 3. **Trustless reconciliation** — anyone can read the receiver's payments from
@@ -42,8 +47,8 @@ Requires Node 20+.
 
 ```bash
 npm install
-npm test        # 7 unit tests: exact parsing, split edge cases, memo guard,
-                # reconciliation incl. partial payments and 1-stroop-short
+npm test        # 10 unit tests: exact parsing, equal + weighted split edge
+                # cases, memo guard, reconciliation incl. partial payments
 npm run demo    # live Stellar TESTNET demo (free Friendbot XLM, no real funds):
                 # creates receiver + 3 payers, splits 10 XLM, pays each share,
                 # reconciles from Horizon, prints transaction hashes
@@ -85,8 +90,9 @@ ALL SHARES SETTLED ✓ invoice INVMXVZ2TS5
   so reconciliation needs no indexer and no server state. The trade-off:
   invoice IDs are capped at 25 ASCII characters (28-byte memo limit), and
   anyone can see who paid — this is public settlement, not private billing.
-- **Equal splits only, for now.** Weighted/percentage shares are the obvious
-  next step; the stroop-exact core (`src/split.js`) is where they belong.
+- **Integer weights.** Weighted shares take positive integer weights
+  (percentages work as 50:30:20); fractional weights are rejected rather
+  than rounded silently.
 - **Native XLM only.** Reconciliation deliberately ignores issued assets, so
   a look-alike token payment can never mark a share settled.
 - **Testnet only.** No mainnet keys, no real funds anywhere in this repo.

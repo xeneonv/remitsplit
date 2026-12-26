@@ -1,1 +1,26 @@
-{"author":"xeneonv","dependencies":{"@stellar/stellar-sdk":"^17.5.0"},"description":"Split invoices exactly in stroops, settle on Stellar, verify from Horizon — no backend, no screenshots.","engines":{"node":">=20"},"keywords":["stellar","horizon","invoice","split","payments"],"license":"MIT","main":"src/split.js","name":"remitsplit","scripts":{"demo":"node demo.mjs","test":"node --test test/split.test.mjs"},"type":"module","version":"1.1.0"}
+{
+  "author": "xeneonv",
+  "dependencies": {
+    "@stellar/stellar-sdk": "^17.5.0"
+  },
+  "description": "Split invoices exactly in stroops, settle on Stellar, verify from Horizon \u2014 no backend, no screenshots.",
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "stellar",
+    "horizon",
+    "invoice",
+    "split",
+    "payments"
+  ],
+  "license": "MIT",
+  "main": "src/split.js",
+  "name": "remitsplit",
+  "scripts": {
+    "demo": "node demo.mjs",
+    "test": "node --test test/split.test.mjs"
+  },
+  "type": "module",
+  "version": "1.2.0"
+}
